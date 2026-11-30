@@ -350,7 +350,7 @@
     S.focus(input);
   };
 
-  // ---------- My List and Last watched ----------
+  // ---------- My List and Continue Watching ----------
   pages.list = function (root) {
     var sc = el('div', 'scroll pad');
     root.appendChild(sc);
@@ -363,7 +363,7 @@
     }
     sc.appendChild(el('h1', '', 'My List'));
     section('Saved', S.myList());
-    section('Last watched', S.recent().map(function (e) { return e.item; }));
+    section('Continue Watching', S.recent().map(function (e) { return e.item; }));
     S.focusFirst(sc);
   };
 
