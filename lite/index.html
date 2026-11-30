@@ -53,24 +53,39 @@
   <script>
     // Fast CDN for the big files (filled in by scripts/publish_site.sh with
     // jsDelivr, pinned to the published version). Empty = load from here.
-    var STREAMER_CDN = 'https://cdn.jsdelivr.net/gh/hassanshamso12-sys/streamer-app@4b0443ad3e0f9db2171ee1013c5bf2d24ae89e42/lite/';
+    var STREAMER_CDN = '';
   </script>
   <script>
     (function () {
       var box = document.getElementById('boot');
       var started = false, errors = [];
       // After a CDN problem the page reloads once with ?nocdn and takes the
-      // files from GitHub instead.
-      var noCdn = /[?&]nocdn/.test(location.search);
+      // files from GitHub instead (slower). That choice is remembered for a
+      // day, then the CDN gets another try; the address is cleaned up once
+      // the app is running, so reloads and bookmarks don't keep ?nocdn.
+      var noCdnUntil = 0;
+      try { noCdnUntil = +localStorage.getItem('streamer_nocdn_until') || 0; } catch (e) {}
+      var noCdn = /[?&]nocdn/.test(location.search) || noCdnUntil > Date.now();
       if (noCdn) window.STREAMER_CDN = '';
       var usingCdn = !!window.STREAMER_CDN;
       window.streamerNoCdn = function () {
         if (started || !usingCdn) return false;
         usingCdn = false;
+        try {
+          localStorage.setItem('streamer_nocdn_until', String(Date.now() + 86400000));
+        } catch (e) {}
         location.replace(location.pathname +
           (location.search ? location.search + '&' : '?') + 'nocdn=1' + location.hash);
         return true;
       };
+      // Only problems with the CDN's own files move to GitHub; any other
+      // early error (an addon, a font) is not a reason to load slowly.
+      function fromCdn(msg) {
+        msg = String(msg || '');
+        var cdn = window.STREAMER_CDN;
+        return !!cdn && (msg.indexOf(cdn) >= 0 || msg.indexOf('gstatic.com') >= 0 ||
+          /canvaskit|skwasm|webassembly|\.wasm|main\.dart\.js|failed to fetch dynamically/i.test(msg));
+      }
       function chrome() {
         var m = navigator.userAgent.match(/Chrom(e|ium)\/(\d+)/);
         return m ? parseInt(m[2], 10) : 0;
@@ -93,13 +108,21 @@
       window.addEventListener('flutter-first-frame', function () {
         started = true;
         if (box) box.parentNode.removeChild(box);
+        if (/[?&]nocdn/.test(location.search) && history.replaceState) {
+          var q = location.search.replace(/([?&])nocdn(=[^&]*)?(&|$)/, '$1')
+            .replace(/[?&]$/, '');
+          try {
+            history.replaceState(history.state, '', location.pathname + q + location.hash);
+          } catch (e) {}
+        }
       });
-      function onError(msg) {
-        if (started || window.streamerNoCdn()) return;
+      function onError(msg, cdnFile) {
+        if (started) return;
+        if ((cdnFile || fromCdn(msg)) && window.streamerNoCdn()) return;
         errors.push(String(msg));
         setTimeout(function () { fail('Error: ' + errors[0]); }, 3000);
       }
-      window.onerror = onError;
+      window.onerror = function (msg) { onError(msg); };
       // Errors inside promises (e.g. the graphics engine failing to load)
       // don't reach onerror; without this the screen just keeps waiting.
       window.addEventListener('unhandledrejection', function (e) {
@@ -111,7 +134,7 @@
       window.addEventListener('error', function (e) {
         var t = e && e.target, src = t && (t.src || t.href);
         if (src && window.STREAMER_CDN && String(src).indexOf(window.STREAMER_CDN) === 0) {
-          onError('Couldn’t load ' + src);
+          onError('Couldn’t load ' + src, true);
         }
       }, true);
       // Slow internet: Lite is several MB. Say so, keep waiting, and only
