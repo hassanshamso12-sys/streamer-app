@@ -713,6 +713,11 @@
     });
     var list = [];
     vids.forEach(function (v) { var s = v.season || 1; if (list.indexOf(s) < 0) list.push(s); });
+    // Watching order for "Next episode": specials last, nothing unaired.
+    var now = Date.now();
+    var order = vids.filter(function (v) { return (v.season || 1) !== 0; })
+      .concat(vids.filter(function (v) { return v.season === 0; }))
+      .filter(function (v) { return !v.released || new Date(v.released).getTime() <= now; });
     if (list.length > 1 && list[0] === 0) list.push(list.shift()); // specials last
     var bar = el('div'), eps = el('div');
     body.appendChild(el('h2', '', 'Episodes'));
@@ -724,6 +729,7 @@
       vids.filter(function (v) { return (v.season || 1) === season; }).forEach(function (v) {
         var code = v.season != null && v.episode != null ? 'S' + v.season + 'E' + v.episode + ' · ' : '';
         var e = el('div', 'ep f', code + (v.title || v.name || 'Episode'));
+        var ep = { series: m, list: order, index: order.indexOf(v) };
         var at = S.resumeAt(v.id);
         if (at) e.appendChild(el('span', 'muted', '   · resume ' + S.fmtTime(at)));
         e.onclick = function () {
@@ -733,7 +739,7 @@
             sc.appendChild(el('h1', '', m.name));
             sc.appendChild(el('div', 'muted', code + (v.title || '')));
             var b = el('div'); sc.appendChild(b);
-            streamList(b, m.type, v.id, m.name + ' · ' + code.replace(' · ', ''));
+            streamList(b, m.type, v.id, m.name + ' · ' + code.replace(' · ', ''), ep);
           });
         };
         eps.appendChild(e);
@@ -747,7 +753,76 @@
     });
   }
 
-  function streamList(body, type, videoId, title) {
+  // ---------- Next episode ----------
+  // The next episode plays from the same place as this one: the same
+  // binge group (the addon's own "same kind of file" tag), else the same
+  // addon, debrid service, quality and audio.
+  function sameAs(x, p) {
+    var s = 0, bx = (x.s.behaviorHints || {}).bingeGroup, bp = (p.s.behaviorHints || {}).bingeGroup;
+    if (bx && bx === bp) s += 1000;
+    if (x.addon === p.addon) s += 200;
+    if (x.debrid === p.debrid && x.service === p.service) s += 80;
+    if (x.q && x.q === p.q) s += 60;
+    if (x.arabicDub === p.arabicDub) s += 50;
+    if (x.arabicAudio === p.arabicAudio) s += 20;
+    if (x.arabicSubs === p.arabicSubs) s += 10;
+    if (x.debrid && !x.ready) s -= 400;
+    if (x.cam) s -= 500;
+    if ((x.av1 || x.hevc || x.badAudio) && !(p.av1 || p.hevc || p.badAudio)) s -= 150;
+    return s;
+  }
+  function usable(x) { return !!(x.s && x.s.url && !x.action); }
+  function epCode(v) { return v.season != null && v.episode != null ? 'S' + v.season + 'E' + v.episode : ''; }
+  function nextEpisode(ep, prev) {
+    var i = ep.index + 1;
+    if (ep.index < 0 || i >= ep.list.length) return null;
+    var v = ep.list[i], m = ep.series, code = epCode(v);
+    var nep = { series: m, list: ep.list, index: i };
+    return {
+      label: (code ? code + ' · ' : '') + (v.title || v.name || 'Episode'),
+      // Calls done(item) once, or done(null) when nothing can play.
+      find: function (done) {
+        var finished = false, last = [];
+        function finish(x) {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          done(x ? makeItem(x, last, m.name + (code ? ' · ' + code : ''), m.type, v.id, nep) : null);
+        }
+        function best() {
+          var ok = last.filter(usable);
+          if (!ok.length) return null;
+          var at = ok.map(function (x, n) { return { x: x, n: n, s: sameAs(x, prev) }; });
+          at.sort(function (a, b) { return b.s - a.s || a.n - b.n; });
+          return at[0].x;
+        }
+        var timer = setTimeout(function () { finish(best()); }, 35000);
+        S.streams(m.type, v.id, function (all, isDone) {
+          last = all;
+          if (finished) return;
+          var bg = (prev.s.behaviorHints || {}).bingeGroup;
+          // The same binge group: no need to wait for the other addons.
+          var hit = bg && all.filter(function (x) {
+            return usable(x) && (x.s.behaviorHints || {}).bingeGroup === bg && !(x.debrid && !x.ready);
+          })[0];
+          if (hit) return finish(hit);
+          if (isDone) finish(best());
+        });
+      }
+    };
+  }
+  function makeItem(x, all, title, type, videoId, ep) {
+    var l = S.lighterFile(x, all);
+    return { url: x.s.url, title: title, type: type, videoId: videoId,
+      subs: x.s.subtitles || [], fileName: ((x.s.behaviorHints || {}).filename) || x.label,
+      lighter: l && {
+        label: (l.q ? l.q + 'p · ' : '') + (l.bytes >= 1e9 ? (l.bytes / 1e9).toFixed(1) + ' GB' : Math.round(l.bytes / 1e6) + ' MB'),
+        item: function () { return makeItem(l, all, title, type, videoId, ep); }
+      },
+      next: ep ? nextEpisode(ep, x) : null };
+  }
+
+  function streamList(body, type, videoId, title, ep) {
     var head = el('h2', '', 'Finding streams…');
     var box = el('div');
     body.appendChild(head); body.appendChild(box);
@@ -768,15 +843,7 @@
       return t;
     }
     var latest = [];
-    function itemFor(x) {
-      var l = S.lighterFile(x, latest);
-      return { url: x.s.url, title: title, type: type, videoId: videoId,
-        subs: x.s.subtitles || [], fileName: ((x.s.behaviorHints || {}).filename) || x.label,
-        lighter: l && {
-          label: (l.q ? l.q + 'p · ' : '') + (l.bytes >= 1e9 ? (l.bytes / 1e9).toFixed(1) + ' GB' : Math.round(l.bytes / 1e6) + ' MB'),
-          item: function () { return itemFor(l); }
-        } };
-    }
+    function itemFor(x) { return makeItem(x, latest, title, type, videoId, ep); }
     function row(x, label, cls) {
       var s = el('div', 'stream f' + (cls ? ' ' + cls : ''));
       s.appendChild(el('div', 't', (label ? label + ' · ' : '') + x.label));

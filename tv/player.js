@@ -41,6 +41,14 @@
     if (a === 'fwd') return seek(10);
     if (a === 'subs') return openSheet();
     if (a === 'lighter') return switchLighter();
+    if (a === 'next') return goNext();
+  }
+  // The next shown button in the bottom row (hidden ones are skipped).
+  function stepBtn(from, dir) {
+    for (var i = from + dir; i >= 1 && i < btns.length; i += dir) {
+      if (btns[i].style.display !== 'none') return i;
+    }
+    return from;
   }
   function seek(sec) {
     video.currentTime = Math.max(0, Math.min((video.duration || 1e9) - 1, video.currentTime + sec));
@@ -230,8 +238,104 @@
     setTimeout(function () { play(next); }, 60);
   }
 
+  // ---------- Next episode ----------
+  // 40 s before the end: a card counts down from 10 and plays the next
+  // episode (OK now, Back to keep watching). It also plays at the end.
+  // The stream is looked up while the card shows.
+  var nextTimer = 0, nextLeft = 0, nextShown = false, nextOff = false;
+  var nextItem = null, nextFinding = false, nextWaiting = false;
+  function resetNext() {
+    clearInterval(nextTimer);
+    nextShown = nextOff = nextFinding = nextWaiting = false;
+    nextItem = null;
+    var c = $('nextcard');
+    if (c) c.parentNode.removeChild(c);
+  }
+  function drawNextCard(text, hint) {
+    var c = $('nextcard');
+    if (!c) {
+      c = el('div');
+      c.id = 'nextcard';
+      box.appendChild(c);
+    }
+    c.innerHTML = '';
+    c.appendChild(el('div', 'nk', 'NEXT EPISODE'));
+    c.appendChild(el('div', 'nl', cur.next.label));
+    c.appendChild(el('div', 'nb', text));
+    c.appendChild(el('div', 'nh', hint));
+    c.onclick = goNext;
+  }
+  function hideNextCard() {
+    var c = $('nextcard');
+    if (c) c.parentNode.removeChild(c);
+  }
+  function findNext() {
+    if (!cur || !cur.next || nextFinding || nextItem !== null) return;
+    nextFinding = true;
+    var item = cur;
+    cur.next.find(function (n) {
+      if (cur !== item) return;
+      nextFinding = false;
+      nextItem = n || false;
+      if (nextWaiting) goNext();
+    });
+  }
+  function checkNext() {
+    if (!cur || !cur.next || cur.live || nextShown || nextOff || reconnecting) return;
+    var d = video.duration, t = video.currentTime;
+    if (!isFinite(d) || d < 300 || d - t > 40) return;
+    nextShown = true;
+    findNext();
+    nextLeft = 10;
+    drawNextCard('▶  Play now · ' + nextLeft, 'OK play now · Back keep watching');
+    clearInterval(nextTimer);
+    nextTimer = setInterval(function () {
+      if (!cur || !nextShown) return clearInterval(nextTimer);
+      if (video.paused && !holding) return; // paused: wait with it
+      nextLeft--;
+      if (nextLeft <= 0) { clearInterval(nextTimer); return goNext(); }
+      drawNextCard('▶  Play now · ' + nextLeft, 'OK play now · Back keep watching');
+    }, 1000);
+  }
+  function goNext() {
+    if (!cur || !cur.next) return;
+    clearInterval(nextTimer);
+    if (nextItem === null) {
+      nextShown = true;
+      nextWaiting = true;
+      drawNextCard('Finding a stream…', 'Back keep watching');
+      return findNext();
+    }
+    if (nextItem === false) {
+      hideNextCard();
+      nextShown = false;
+      nextOff = true;
+      nextWaiting = false;
+      return S.toast('Couldn’t find a stream for ' + cur.next.label + '. Go back and choose one.', 7000);
+    }
+    var n = nextItem;
+    save();
+    resetNext(); // so the Back below closes the player, not the card
+    window.history.back(); // replace the player step instead of adding one
+    setTimeout(function () { play(n); }, 60);
+  }
+  function dismissNext() {
+    if (!nextShown) return false;
+    clearInterval(nextTimer);
+    nextShown = nextWaiting = false;
+    nextOff = true;
+    hideNextCard();
+    return true;
+  }
+  video.addEventListener('timeupdate', checkNext);
+  video.addEventListener('ended', function () {
+    if (cur && cur.next && !cur.live && !reconnecting) goNext();
+  });
+
   function play(item) {
     resetRecovery();
+    resetNext();
+    $('next-btn').style.display = item.next ? '' : 'none';
     cur = item;
     S.watching((item.live ? 'Live TV: ' : '') + (item.title || ''));
     box.classList.remove('hidden');
@@ -399,6 +503,7 @@
   function close() {
     save();
     resetRecovery();
+    resetNext();
     clearInterval(saveTimer);
     video.pause();
     if (hls) { hls.destroy(); hls = null; }
@@ -428,7 +533,7 @@
   // Signed out from another device: stop playing.
   S.onSignedOut(function () { if (cur) window.history.back(); });
 
-  var player = { play: play, close: close };
+  var player = { play: play, close: close, dismissNext: dismissNext };
   S.player = player;
   S.setPlayer(player);
 
@@ -448,11 +553,13 @@
       var wasHidden = !osdVisible();
       showOsd();
       var ok = k === 13 || k === 415 || k === 19 || k === 179;
+      // The "Next episode" card: OK plays it now.
+      if (nextShown && k === 13 && pf < 0) { e.preventDefault(); return goNext(); }
       // On the button row: ◀ ▶ choose, OK presses, ▲ leaves the row.
       if (pf >= 0 && !wasHidden) {
         e.preventDefault();
-        if (k === 37) return setBtn(pf === 1 ? 0 : Math.max(1, pf - 1));
-        if (k === 39) return setBtn(pf === 0 ? 2 : Math.min(btns.length - ($('lighter-btn').style.display === 'none' ? 2 : 1), pf + 1));
+        if (k === 37) return setBtn(pf <= 1 ? 0 : stepBtn(pf, -1));
+        if (k === 39) return setBtn(pf === 0 ? 2 : stepBtn(pf, 1));
         if (k === 38) return setBtn(pf === 0 ? -1 : 0);
         if (k === 40) return setBtn(pf === 0 ? 2 : -1);
         if (ok) return press(btns[pf].getAttribute('data-a'));

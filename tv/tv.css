@@ -239,3 +239,14 @@ input.f.focus { border-color: var(--gold); transform: none; box-shadow: none; }
 .card .cname small { display: block; color: #ccc; font-weight: 600; font-size: .8vw; }
 .card.focus .cname, .card.wide .cname { display: block; }
 .card.wide .cname { padding-bottom: .9vw; }
+
+/* "Next episode" card, near the end of an episode. */
+#nextcard { position: absolute; right: 50px; bottom: 170px; width: 440px; z-index: 6;
+  padding: 18px 22px; border-radius: 12px; background: rgba(18,18,18,.94);
+  border: 1px solid rgba(255,255,255,.16); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+#nextcard .nk { color: #e8b83a; font-size: 15px; font-weight: 800; letter-spacing: 1px; }
+#nextcard .nl { font-size: 24px; font-weight: 800; margin: 6px 0 14px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+#nextcard .nb { display: inline-block; padding: 12px 22px; border-radius: 8px; background: #fff;
+  color: #000; font-size: 20px; font-weight: 800; }
+#nextcard .nh { margin-top: 12px; color: #a8a8a8; font-size: 15px; }

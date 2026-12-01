@@ -859,6 +859,11 @@
   function stepBack() {
     var sheet = $('sheet');
     if (!$('player').classList.contains('hidden')) {
+      // Back on the "Next episode" card: keep watching this one.
+      if (player.dismissNext && player.dismissNext()) {
+        window.history.pushState({ stv: 'player' }, '');
+        return;
+      }
       if (!sheet.classList.contains('hidden')) {
         // Back while the subtitle menu is open: close just the menu.
         sheet.classList.add('hidden');
