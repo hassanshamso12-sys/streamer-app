@@ -29,7 +29,9 @@
   function menu(active) {
     var m = $('menu');
     m.innerHTML = '';
-    m.appendChild(el('div', 'logo', '▶'));
+    var logo = el('div', 'logo');
+    logo.innerHTML = '<svg viewBox="0 0 136 136"><g transform="translate(68 68)"><path d="M30.7 -49.2A58 58 0 1 0 53.8 21.7" fill="none" stroke="#D9A21B" stroke-width="16" stroke-linecap="round"/><circle cx="55.2" cy="-17.9" r="12" fill="#F5C518"/><path d="M-14 -25L25 0L-14 25Z" fill="#F5F1E6" stroke="#F5F1E6" stroke-width="12" stroke-linejoin="round"/></g></svg>';
+    m.appendChild(logo);
     // On-screen Back (shown when there's somewhere to go back to).
     var b = el('div', 'item f back');
     b.innerHTML = icon('back');
