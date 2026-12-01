@@ -214,7 +214,49 @@ input.f.focus { border-color: var(--gold); transform: none; box-shadow: none; }
 .chan-name { font-size: 1.1vw; font-weight: 700; line-height: 1.25; max-height: 2.8vw; overflow: hidden; }
 .chan.focus { transform: scale(1.06); box-shadow: 0 0 0 .3vw var(--gold); }
 .small { font-size: 1vw; margin-top: .6vw; }
-#player.live #osd-bar, #player.live [data-a="rew"], #player.live [data-a="fwd"], #player.live [data-a="subs"] { display: none; }
+#player.live #osd-bar, #player.live [data-a="rew"], #player.live [data-a="fwd"], #player.live [data-a="subs"],
+#player.live [data-a="play"], #player .lv { display: none; }
+#player.live .lv { display: inline-block; }
+#player.listing #osd, #player.listing #pback { opacity: 0; pointer-events: none; }
+/* Numbered channels (page and list) */
+.chrow { height: 3.4vw; line-height: 3.1vw; display: flex; align-items: center; padding: 0 .9vw; border-radius: .8vw;
+  border: .15vw solid transparent; font-size: 1.35vw; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.chrow b { width: 3.6vw; flex: none; color: #f5c518; font-weight: 800; }
+.chrow .lg { width: 3vw; height: 2vw; margin-right: .9vw; flex: none; background: center / contain no-repeat; }
+.chrow .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.chrow .tg { font-size: 1vw; color: #ddd4bf; margin-left: .8vw; }
+.chrow.focus { background: rgba(217,162,27,.32); border-color: var(--gold2); transform: none; box-shadow: none; }
+.live-channels .chrow { background: var(--surface); margin-bottom: .4vw; }
+.live-tools { margin-top: .8vw; }
+/* The list over the picture: half the screen, frosted glass */
+#chlist { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; padding: 1.6vw 1.4vw 1vw; z-index: 6;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: linear-gradient(135deg, rgba(42,35,18,.8), rgba(10,9,6,.84)); border-right: 1px solid rgba(255,255,255,.2); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  #chlist, #chsheet { background: linear-gradient(135deg, rgba(42,35,18,.5), rgba(10,9,6,.58));
+    -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
+}
+#chlist .hd { display: flex; align-items: center; font-size: 1.9vw; font-weight: 800; }
+#chlist .hd span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chlist .hd .x { margin-left: 1vw; width: 2.4vw; height: 2.4vw; line-height: 2.4vw; text-align: center; border-radius: 50%; font-size: 1.3vw; cursor: pointer; }
+#chlist .hd .x.focus { background: #e0a526; color: #140f02; }
+#chlist .hd small { font-size: 1.1vw; color: #ddd4bf; font-weight: 500; }
+#chlist .cats { height: 2.6vw; margin: .9vw 0; white-space: nowrap; overflow: hidden; flex: none; }
+#chlist .cat { display: inline-block; height: 2.4vw; line-height: 2.4vw; padding: 0 1.1vw; margin-right: .6vw;
+  border-radius: 1.2vw; font-size: 1.05vw; background: rgba(255,255,255,.13); cursor: pointer; }
+#chlist .cat.on { background: var(--gold); color: var(--on-gold); font-weight: 800; }
+#chlist .rows2 { flex: 1; overflow: hidden; }
+#chlist .ht { font-size: 1vw; color: #ddd4bf; padding: .5vw .4vw 0; flex: none; }
+#chsheet { position: fixed; right: 4vw; top: 12vh; width: 27vw; padding: 1.4vw; border-radius: 1.2vw; z-index: 28;
+  background: rgba(23,20,13,.95); border: 1px solid rgba(255,255,255,.2); }
+#chsheet h2 { margin: 0 0 .9vw; font-size: 1.5vw; }
+#chsheet .o { padding: .8vw 1vw; border-radius: .8vw; font-size: 1.25vw; border: .15vw solid transparent; cursor: pointer; }
+#chsheet .o.on { color: var(--gold2); font-weight: 800; }
+#chsheet .o.sel { background: rgba(217,162,27,.32); border-color: var(--gold2); }
+#chsheet .big { font-size: 4vw; font-weight: 800; color: #f5c518; text-align: center; }
+#chsheet .ht { font-size: 1.05vw; color: #ddd4bf; text-align: center; }
+#chnum { position: absolute; right: 3vw; top: 2vw; padding: 0 1.6vw; font-size: 5vw; line-height: 1.3; font-weight: 800;
+  color: #f5c518; background: rgba(0,0,0,.75); border-radius: 1vw; z-index: 7; }
 
 /* "مدبلج": on Aradeb's Arabic-dubbed lists */
 .card .dub { position: absolute; left: .4vw; bottom: .5vw; padding: .15vw .5vw; border-radius: .4vw;

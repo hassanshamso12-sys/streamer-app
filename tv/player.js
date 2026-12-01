@@ -36,10 +36,12 @@
   function press(a) {
     showOsd();
     if (a === 'back') return S.back();
-    if (a === 'play') return togglePlay();
+    if (a === 'play') return cur && cur.live ? null : togglePlay();
     if (a === 'rew') return seek(-10);
     if (a === 'fwd') return seek(10);
     if (a === 'subs') return openSheet();
+    if (a === 'channels') return S.live.openList();
+    if (a === 'quality') return S.live.openQuality();
     if (a === 'lighter') return switchLighter();
     if (a === 'next') return goNext();
   }
@@ -49,6 +51,13 @@
       if (btns[i].style.display !== 'none') return i;
     }
     return from;
+  }
+  // Live TV: ◀ ▶ go through Back, Channels and Quality.
+  function liveBtn(dir) {
+    var l = btns.filter(function (b) { return /^(back|channels|quality)$/.test(b.getAttribute('data-a')); });
+    var at = pf < 0 ? l.length - 1 : Math.max(0, Math.min(l.length - 1, l.indexOf(btns[pf]) + dir));
+    showOsd();
+    setBtn(btns.indexOf(l[at]));
   }
   function seek(sec) {
     video.currentTime = Math.max(0, Math.min((video.duration || 1e9) - 1, video.currentTime + sec));
@@ -333,6 +342,10 @@
   });
 
   function play(item) {
+    start(item);
+    S.pushPlayer(); // so the TV's Back closes the player, not the page
+  }
+  function start(item) {
     resetRecovery();
     resetNext();
     $('next-btn').style.display = item.next ? '' : 'none';
@@ -344,10 +357,9 @@
     $('spinner').classList.remove('hidden');
     setBtn(-1);
     showOsd();
-    S.pushPlayer(); // so the TV's Back closes the player, not the page
     box.classList.toggle('live', !!item.live);
     $('osd-hint').textContent = item.live
-      ? 'OK pause · ▲ ▼ change channel · Back exit'
+      ? '▲ ▼ channel · 0–9 number · OK list · ◀ ▶ buttons · Back exit'
       : 'OK pause · ◀ ▶ 10 s · ▼ buttons · ▲ subtitles · Back exit';
     var at = item.live ? 0 : (item.startAt || S.resumeAt(item.videoId));
     if (hls) { hls.destroy(); hls = null; }
@@ -358,7 +370,7 @@
     };
     wantPlay = true;
     clearInterval(saveTimer);
-    if (item.live) { clearTrack(); return; }
+    if (item.live) { clearTrack(); S.live.started(item); return; }
     saveTimer = setInterval(save, 10000);
     loadSubtitle(item);
   }
@@ -377,7 +389,8 @@
   function useHls(url) {
     triedHls = true;
     if (hls) { hls.destroy(); hls = null; }
-    hls = new Hls({ maxBufferLength: 30 });
+    hls = new Hls(cur && cur.live ? S.live.hlsConfig() : { maxBufferLength: 30 });
+    if (cur && cur.live) S.live.useHls(hls);
     hls.on(Hls.Events.ERROR, function (ev, d) {
       if (!d.fatal) return;
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR && !d.details.match(/manifest/i)) return hls.startLoad();
@@ -391,25 +404,16 @@
   }
   function useNative(url) {
     triedNative = true;
+    S.live.useHls(null);
     if (hls) { hls.destroy(); hls = null; }
     video.src = url;
   }
   function playbackFailed() {
+    if (cur && cur.live && S.live.failed(cur)) return; // another copy
     $('spinner').classList.add('hidden');
     S.toast(cur && cur.live
       ? 'This channel isn’t playing in this TV’s browser right now. Try another channel, or the Streamer app.'
       : 'This TV can’t play this file. Go back and choose another stream (H.264 / MP4 work best).', 7000);
-  }
-
-  // Live TV: next / previous channel in the same category.
-  function zap(step) {
-    if (!cur || !cur.list) return;
-    var n = cur.list.length, i = (cur.index + step + n) % n;
-    var next = cur.list[i];
-    var item = { url: next.url, title: next.name, type: 'tv', videoId: 'live:' + next.id, live: true,
-      list: cur.list, index: i, subs: [] };
-    window.history.back(); // replace the player step instead of adding one
-    setTimeout(function () { play(item); }, 60);
   }
 
   // The best subtitle in your languages: the stream's own, else the addons'.
@@ -514,6 +518,7 @@
     closeSheet();
     setBtn(-1);
     cur = null;
+    S.live.stopped();
     S.watching(null);
   }
 
@@ -533,7 +538,8 @@
   // Signed out from another device: stop playing.
   S.onSignedOut(function () { if (cur) window.history.back(); });
 
-  var player = { play: play, close: close, dismissNext: dismissNext };
+  var player = { play: play, tune: start, close: close, dismissNext: dismissNext,
+    current: function () { return cur; }, liveBtn: liveBtn, clearBtn: function () { setBtn(-1); }, showOsd: showOsd, video: video };
   S.player = player;
   S.setPlayer(player);
 
@@ -549,7 +555,6 @@
       return S.backFromKey();
     }
     if (playing && !sheetOpen) {
-      if (cur && cur.live && (k === 37 || k === 39) && pf < 0) { e.preventDefault(); return; }
       var wasHidden = !osdVisible();
       showOsd();
       var ok = k === 13 || k === 415 || k === 19 || k === 179;
@@ -572,8 +577,6 @@
       }
       if (k === 37 || k === 412) { e.preventDefault(); return seek(-10); }
       if (k === 39 || k === 417) { e.preventDefault(); return seek(10); }
-      if (cur && cur.live && (k === 38 || k === 33)) { e.preventDefault(); return zap(-1); }
-      if (cur && cur.live && (k === 40 || k === 34)) { e.preventDefault(); return zap(1); }
       if (k === 38) { e.preventDefault(); return openSheet(); }
       if (k === 40) { e.preventDefault(); return setBtn(2); } // onto ❚❚
       return;

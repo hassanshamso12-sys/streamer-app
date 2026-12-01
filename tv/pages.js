@@ -49,6 +49,7 @@
     // Not activated (or signed out): only the account page.
     if (id !== 'account' && !S.allowed()) id = 'account';
     menu(id);
+    if (id === 'live') S.live.fresh(); // opens on a channel
     S.show(pages[id]);
   }
 

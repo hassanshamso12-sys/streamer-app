@@ -127,6 +127,39 @@
         data = { setup: rows[0].setup || {}, library: rows[0].library || {} };
         store('data', data);
       }
+      return loadLiveDefaults();
+    });
+  }
+  // What Live TV starts with for everyone (supabase/live_defaults.sql).
+  function loadLiveDefaults() {
+    if (!auth) return;
+    return getJson(SUPABASE + '/rest/v1/live_defaults?id=eq.1&select=data', { headers: authHeaders() })
+      .then(function (rows) { store('live_defaults', (rows && rows[0] && rows[0].data) || null); })
+      .catch(function () {}); // offline, or not set up yet
+  }
+
+  // Saves one part of the library. Re-read first and written only if no other
+  // device saved meanwhile, so nothing newer is ever overwritten.
+  function saveLibraryPart(key, value, again) {
+    if (!auth) return Promise.resolve(false);
+    var uid = auth.uid, row = SUPABASE + '/rest/v1/user_data?user_id=eq.' + uid;
+    return freshToken().then(function () {
+      if (!auth || auth.uid !== uid) return null;
+      return getJson(row + '&select=library,updated_at', { headers: authHeaders() });
+    }).then(function (rows) {
+      if (!rows || !rows[0] || !auth || auth.uid !== uid) return false;
+      var lib = rows[0].library || {};
+      if (lib[key] && lib[key].t > value.t) return false; // a newer one is there
+      lib[key] = value;
+      var h = authHeaders();
+      h.Prefer = 'return=representation';
+      return getJson(row + '&updated_at=eq.' + encodeURIComponent(rows[0].updated_at) + '&select=user_id',
+        { method: 'PATCH', headers: h,
+          body: { library: lib, updated_at: new Date().toISOString() } })
+        .then(function (done) {
+          if (done && done.length) return true;
+          return again ? false : saveLibraryPart(key, value, true);
+        });
     });
   }
 
@@ -858,6 +891,11 @@
   function back() { window.history.back(); }
   function stepBack() {
     var sheet = $('sheet');
+    // Live TV's channel list or a menu in it: close only that.
+    if (window.STV.live && window.STV.live.back()) {
+      window.history.pushState({ stv: 'player' }, '');
+      return;
+    }
     if (!$('player').classList.contains('hidden')) {
       // Back on the "Next episode" card: keep watching this one.
       if (player.dismissNext && player.dismissNext()) {
@@ -983,7 +1021,7 @@
     $: $, el: el, store: store, toast: toast, getJson: getJson, fmtTime: fmtTime,
     auth: function () { return auth; }, signIn: signIn, signOut: signOut,
     newLoginCode: newLoginCode, loginCodeStatus: loginCodeStatus, signInWithCode: signInWithCode,
-    loadAccount: loadAccount, checkMember: checkMember, allowed: allowed,
+    loadAccount: loadAccount, saveLibraryPart: saveLibraryPart, checkMember: checkMember, allowed: allowed,
     ping: ping, watching: watching, onScreenLimit: function (fn) { onLimit = fn; },
     onSignedOut: function (fn) { signedOutHooks.push(fn); },
     deviceId: function () { return deviceId; }, myDevices: myDevices, signOutDevice: signOutDevice,
