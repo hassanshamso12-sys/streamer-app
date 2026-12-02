@@ -85,20 +85,207 @@
     return t;
   }
 
-  // ---------- Genres: every genre, then one genre's titles ----------
+  // ---------- Categories: one section at a time (as the app) ----------
+  var NATIVE = { Arabic: 'عربي', Egyptian: 'مصر', Syrian: 'سوريا', Lebanese: 'لبنان', Gulf: 'الخليج',
+    Turkish: 'Türk', Korean: '한국', Anime: 'アニメ', Indian: 'हिंदी', Spanish: 'Español' };
+  var TINTS = ['#3a1408', '#3a2f08', '#3a0f1e', '#0e1d2e', '#1e1408', '#142616', '#26122e'];
+  var catSection = 'genres';
+  function thousands(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function openGenre(g) { S.show(function (root) { genrePage(root, g); }); }
   pages.genres = function (root) {
-    var sc = el('div', 'scroll pad');
-    sc.appendChild(el('h1', '', 'Categories'));
-    sc.appendChild(el('div', 'muted', 'Movies and series from every source together'));
-    [['Genres', S.genres()], ['Countries & languages', S.regions()]].forEach(function (sec) {
-      sc.appendChild(el('div', 'row-title', sec[0]));
-      var g = el('div', 'grid genres');
-      sec[1].forEach(function (x) { g.appendChild(genreTile(x)); });
-      sc.appendChild(g);
-    });
+    var sc = el('div', 'scroll pad cats');
+    var head = el('div', 'cat-head');
+    head.appendChild(el('h1', '', 'Categories'));
+    var pills = el('div', 'pills');
+    head.appendChild(pills);
+    var body = el('div', 'cat-body');
+    sc.appendChild(head); sc.appendChild(body);
     root.appendChild(sc);
-    S.focusFirst(sc);
+    var groups = [];
+    S.addons().forEach(function (a) {
+      var cats = ((a.m || {}).catalogs || []).filter(S.browsable);
+      if (cats.length) groups.push({ a: a, cats: cats });
+    });
+    var sections = [['genres', 'Genres'], ['countries', 'Countries'], ['networks', 'Networks']];
+    if (groups.length) sections.push(['sources', 'Your sources']);
+    var pillOf = {};
+    sections.forEach(function (x) {
+      var p = el('div', 'pill f', x[1]);
+      pillOf[x[0]] = p;
+      // With the remote: landing on a pill shows its section.
+      p.onfocusitem = function () { if (catSection !== x[0]) draw(x[0]); };
+      p.onclick = function () { draw(x[0]); S.focusFirst(body); };
+      pills.appendChild(p);
+    });
+    // ▲ from the top row: back to this section's pill (not to whichever
+    // pill happens to be above, which would switch the section).
+    function upToPill(item) {
+      item.onmove = function (dir) {
+        var all = [].slice.call(body.querySelectorAll('.f')), top = Infinity;
+        all.forEach(function (e) { top = Math.min(top, e.offsetTop); });
+        if (dir === 'up' && item.offsetTop <= top + 8) {
+          S.focus(pillOf[catSection]);
+          return true;
+        }
+        // ◀ ▶ ▼ stay among the tiles (the pills above aren't nearer).
+        if (dir === 'up') return false;
+        var to = nearestIn(item, dir, all);
+        if (to) S.focus(to);
+        return !!to || dir !== 'left';
+      };
+      return item;
+    }
+    function nearestIn(from, dir, list) {
+      var a = from.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+      var best = null, bestD = Infinity;
+      list.forEach(function (e) {
+        if (e === from) return;
+        var r = e.getBoundingClientRect(), dx = r.left + r.width / 2 - ax, dy = r.top + r.height / 2 - ay;
+        if (dir === 'left' && dx >= -2) return;
+        if (dir === 'right' && dx <= 2) return;
+        if (dir === 'down' && dy <= 2) return;
+        var d = dir === 'down' ? dy + Math.abs(dx) * 0.6 : Math.abs(dx) + Math.abs(dy) * 3;
+        if (d < bestD) { bestD = d; best = e; }
+      });
+      return best;
+    }
+    function draw(sec) {
+      catSection = sec;
+      Object.keys(pillOf).forEach(function (k) { pillOf[k].classList.toggle('on', k === sec); });
+      body.innerHTML = '';
+      if (sec === 'genres') tiles(S.genres());
+      else if (sec === 'countries') badges(S.regions());
+      else if (sec === 'networks') logos(S.networks());
+      else sources();
+    }
+    function tiles(list) {
+      var box = el('div', 'arts');
+      body.appendChild(box);
+      var made = list.map(function (g, i) {
+        var t = upToPill(el('div', 'art f' + (i === 0 ? ' big' : '')));
+        t.style.backgroundColor = TINTS[i % TINTS.length];
+        var pic = el('div', 'pic'); t.appendChild(pic);
+        t.appendChild(el('div', 'shade'));
+        var txt = el('div', 'txt');
+        txt.appendChild(el('div', 'an', g.name));
+        var cnt = el('div', 'ac', '');
+        txt.appendChild(cnt);
+        t.appendChild(txt);
+        t.onclick = function () { openGenre(g); };
+        box.appendChild(t);
+        return { pic: pic, cnt: cnt, big: i === 0 };
+      });
+      box.appendChild(el('div', 'clear'));
+      S.covers(list).then(function (cv) {
+        cv.forEach(function (c, i) {
+          var m = made[i];
+          if (!m || !document.body.contains(m.pic)) return;
+          if (c.image) m.pic.style.backgroundImage = 'url("' + S.IMG + (m.big ? 'w780' : 'w300') + c.image + '")';
+          if (c.count) m.cnt.textContent = thousands(c.count) + (m.big ? ' movies and series' : ' titles');
+        });
+      });
+    }
+    function badges(list) {
+      list.forEach(function (g) {
+        var b = upToPill(el('div', 'badge f'));
+        b.appendChild(el('div', 'circle', NATIVE[g.name] || g.name));
+        b.appendChild(el('div', 'bl', g.name));
+        b.onclick = function () { openGenre(g); };
+        body.appendChild(b);
+      });
+    }
+    function logos(list) {
+      list.forEach(function (g) {
+        var t = upToPill(el('div', 'ltile f'));
+        var name = el('div', 'ln', g.name);
+        t.appendChild(name);
+        t.onclick = function () { openGenre(g); };
+        body.appendChild(t);
+        S.brandLogo(g).then(function (url) {
+          if (!url || !document.body.contains(t)) return;
+          var img = el('div', 'limg');
+          img.style.backgroundImage = 'url("' + url + '")';
+          t.innerHTML = '';
+          t.appendChild(img);
+        });
+      });
+    }
+    function sources() {
+      groups.forEach(function (gr) {
+        body.appendChild(el('div', 'row-title', gr.a.m.name || ''));
+        gr.cats.forEach(function (c) {
+          var t = upToPill(el('div', 'stile f'));
+          t.appendChild(el('div', 'sn', c.name || c.id));
+          t.appendChild(el('div', 'st', S.typeLabel(c.type)));
+          t.onclick = function () { S.show(function (r) { grid(r, gr.a, c, c.name || c.id); }); };
+          body.appendChild(t);
+        });
+      });
+    }
+    if (!pillOf[catSection]) catSection = 'genres';
+    draw(catSection);
+    S.focusFirst(body);
   };
+
+  // ---------- An actor: photo and every movie and series ----------
+  function personPage(root, p) {
+    var sc = el('div', 'scroll pad');
+    var top = el('div', 'person-head');
+    var ph = el('div', 'pphoto');
+    if (p.photo) ph.style.backgroundImage = 'url("' + p.photo + '")';
+    top.appendChild(ph);
+    var info = el('div', 'pinfo');
+    info.appendChild(el('h1', '', p.name));
+    var line = el('div', 'muted', p.character ? 'As ' + p.character : '');
+    info.appendChild(line);
+    top.appendChild(info);
+    sc.appendChild(top);
+    var g = el('div', 'grid');
+    sc.appendChild(g);
+    sc.appendChild(el('div', 'muted', ''));
+    root.appendChild(sc);
+    g.appendChild(el('div', 'muted', 'Loading…'));
+    S.person(p.id).then(function (d) {
+      if (d.photo && !p.photo) ph.style.backgroundImage = 'url("' + d.photo + '")';
+      var bits = [];
+      if (d.known === 'Acting') bits.push('Actor'); else if (d.known) bits.push(d.known);
+      if (d.born) bits.push('Born ' + d.born.slice(0, 4) + (d.place ? ' · ' + d.place : ''));
+      bits.push(d.titles.length + ' movies and series');
+      line.textContent = bits.join(' · ');
+      return S.forProfile(d.titles);
+    }).then(function (items) {
+      g.innerHTML = '';
+      if (!items.length) g.appendChild(el('div', 'muted', 'Nothing found.'));
+      items.forEach(function (m) { g.appendChild(card(m, function (x) { openTitle(x, null); })); });
+      if (!S.focused() || !sc.contains(S.focused())) S.focusFirst(g);
+    }).catch(function () {
+      g.innerHTML = '';
+      g.appendChild(el('div', 'muted', 'Could not load. Check the internet and try again.'));
+    });
+  }
+  function castRow(box, m) {
+    S.credits(m).then(function (cast) {
+      if (!cast.length || !document.body.contains(box)) return;
+      box.appendChild(el('div', 'row-title', 'Cast'));
+      var strip = el('div', 'strip');
+      cast.forEach(function (p) {
+        var c = el('div', 'person f');
+        var ph = el('div', 'pp');
+        if (p.photo) ph.style.backgroundImage = 'url("' + p.photo + '")';
+        else ph.textContent = (p.name || '?').charAt(0);
+        c.appendChild(ph);
+        c.appendChild(el('div', 'pn', p.name));
+        if (p.character) c.appendChild(el('div', 'pc', p.character));
+        c.onclick = function () { S.show(function (root) { personPage(root, p); }); };
+        strip.appendChild(c);
+      });
+      box.appendChild(strip);
+      // Nothing else to choose on the page (e.g. no streams): the cast.
+      var f = S.focused();
+      if (!f || !document.body.contains(f) || /\bitem\b/.test(f.className)) S.focus(strip.firstChild);
+    });
+  }
+
   function genrePage(root, g) {
     var sc = el('div', 'scroll pad');
     sc.appendChild(el('h1', '', g.name));
@@ -684,6 +871,9 @@
     }
     drawHead(m);
     body.appendChild(el('div', 'muted', 'Loading…'));
+    var castBox = el('div', 'cast');
+    d.appendChild(castBox);
+    castRow(castBox, m);
 
     S.meta(m.type, m.id, from).then(function (full) {
       full = full || m;

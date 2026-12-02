@@ -828,6 +828,8 @@
   function move(dir) {
     var items = focusables();
     if (!focused || items.indexOf(focused) < 0) return focus(items[0]);
+    // An item can decide where a key goes (true = done).
+    if (focused.onmove && focused.onmove(dir)) return;
     // In a row of posters: explicit, predictable moves.
     var strip = focused.parentNode && focused.parentNode.classList.contains('strip') ? focused.parentNode : null;
     if (strip) {
@@ -1015,6 +1017,128 @@
     });
   }
 
+  // ---------- Networks and studios (as the app) ----------
+  // Series by network; movies by streaming service (US) or by studio.
+  function brand(name, id, provider) {
+    return { name: name, logo: { kind: 'network', id: id }, votes: 20, seriesFirst: true,
+      series: { with_networks: String(id) },
+      movie: provider ? { with_watch_providers: String(provider), watch_region: 'US' } : null };
+  }
+  function studio(name, id) {
+    var q = { with_companies: String(id) };
+    return { name: name, logo: { kind: 'company', id: id }, votes: 20, movie: q, series: q };
+  }
+  var NETWORKS = [
+    brand('Netflix', 213, 8), brand('Apple TV+', 2552, 350), brand('Prime Video', 1024, 9),
+    brand('Disney+', 2739, 337), brand('HBO', 49, 1899), brand('Hulu', 453, 15),
+    brand('Paramount+', 4330, 531), brand('Peacock', 3353, 386), brand('AMC', 174, 526),
+    studio('Marvel Studios', 420), studio('Pixar', 3), studio('Warner Bros.', 174),
+    studio('Walt Disney', 2), studio('Universal', 33), studio('Lucasfilm', 1),
+    studio('DreamWorks', 521), studio('A24', 41077), studio('Studio Ghibli', 10342),
+    studio('Legendary', 923)
+  ];
+  function networks() { return NETWORKS; }
+  // A network's or studio's logo (kept on the TV).
+  function brandLogo(b) {
+    var key = 'logo:' + b.logo.kind + ':' + b.logo.id, saved = store(key);
+    if (saved !== null && saved !== undefined) return Promise.resolve(saved || null);
+    return getJson('https://api.themoviedb.org/3/' + b.logo.kind + '/' + b.logo.id + '?api_key=' + TMDB)
+      .then(function (j) {
+        var url = j.logo_path ? IMG + 'w300' + j.logo_path : '';
+        store(key, url);
+        return url || null;
+      }).catch(function () { return null; });
+  }
+
+  // ---------- Pictures and counts for category tiles (as the app) ----------
+  // The backdrops of a category's most popular titles, and how many it has.
+  // Kept on the TV for 3 days.
+  function coverOf(g) {
+    var key = 'cover:' + g.name, saved = store(key);
+    if (saved && Date.now() - saved.t < 3 * 864e5) return Promise.resolve(saved);
+    function page(series) {
+      var q = series ? g.series : g.movie;
+      if (!q) return Promise.resolve(null);
+      var url = 'https://api.themoviedb.org/3/discover/' + (series ? 'tv' : 'movie') +
+        '?api_key=' + TMDB + '&sort_by=popularity.desc&vote_count.gte=' + (g.votes || 50);
+      Object.keys(q).forEach(function (k) { url += '&' + k + '=' + encodeURIComponent(q[k]); });
+      return getJson(url).catch(function () { return null; });
+    }
+    return Promise.all([page(!!g.seriesFirst), page(!g.seriesFirst)]).then(function (r) {
+      var out = { images: [], count: 0, t: Date.now() };
+      r.forEach(function (j) {
+        if (!j) return;
+        out.count += j.total_results || 0;
+        (j.results || []).forEach(function (t) {
+          if (t.backdrop_path && out.images.length < 12) out.images.push(t.backdrop_path);
+        });
+      });
+      if (r[0] || r[1]) store(key, out);
+      return out;
+    });
+  }
+  // [size]: 'w300' or 'w780'. Never the same picture on two tiles.
+  function covers(list) {
+    return Promise.all(list.map(coverOf)).then(function (all) {
+      var used = {};
+      return all.map(function (c) {
+        var img = null;
+        for (var i = 0; i < c.images.length && !img; i++) {
+          if (!used[c.images[i]]) { used[c.images[i]] = 1; img = c.images[i]; }
+        }
+        return { image: img, count: c.count };
+      });
+    });
+  }
+
+  // ---------- Cast (as the app) ----------
+  function tmdbIdOf(m) {
+    if (/^tmdb:/.test(m.id)) return Promise.resolve(parseInt(m.id.split(':')[1], 10));
+    var series = m.type === 'series';
+    return getJson('https://api.themoviedb.org/3/find/' + m.id.split(':')[0] +
+      '?external_source=imdb_id&api_key=' + TMDB).then(function (j) {
+      var r = (series ? j.tv_results : j.movie_results) || [];
+      return r[0] ? r[0].id : null;
+    });
+  }
+  // The first 15 actors, with their photos.
+  function credits(m) {
+    return tmdbIdOf(m).then(function (id) {
+      if (!id) return [];
+      return getJson('https://api.themoviedb.org/3/' + (m.type === 'series' ? 'tv' : 'movie') + '/' + id +
+        '/credits?api_key=' + TMDB).then(function (j) {
+        return (j.cast || []).slice(0, 15).map(function (c) {
+          return { id: c.id, name: c.name, character: c.character || '',
+            photo: c.profile_path ? IMG + 'w185' + c.profile_path : null };
+        });
+      });
+    }).catch(function () { return []; });
+  }
+  // A person: photo, and the movies and series they're in (most popular first).
+  function person(id) {
+    return getJson('https://api.themoviedb.org/3/person/' + id + '?append_to_response=combined_credits&api_key=' + TMDB)
+      .then(function (j) {
+        var seen = {}, list = [];
+        ((j.combined_credits || {}).cast || []).forEach(function (r) {
+          if (r.media_type !== 'movie' && r.media_type !== 'tv') return;
+          var k = r.media_type + r.id;
+          if (seen[k] || !r.poster_path || (r.vote_count || 0) < 10) return;
+          seen[k] = 1;
+          var date = r.first_air_date || r.release_date || '';
+          list.push({ pop: r.popularity || 0, m: { id: 'tmdb:' + r.id, tmdbId: r.id,
+            type: r.media_type === 'tv' ? 'series' : 'movie', name: r.name || r.title || '',
+            poster: IMG + 'w342' + r.poster_path,
+            background: r.backdrop_path ? IMG + 'w1280' + r.backdrop_path : null,
+            releaseInfo: date.slice(0, 4), description: r.overview || '',
+            imdbRating: r.vote_average ? r.vote_average.toFixed(1) : null } });
+        });
+        list.sort(function (a, b) { return b.pop - a.pop; });
+        return { name: j.name || '', photo: j.profile_path ? IMG + 'w342' + j.profile_path : null,
+          known: j.known_for_department || '', born: j.birthday || '', place: j.place_of_birth || '',
+          titles: list.map(function (x) { return x.m; }) };
+      });
+  }
+
   // Exposed for the other script parts (pages, player).
   window.STV = {
     lighterFile: lighterFile,
@@ -1036,6 +1160,7 @@
     srtToVtt: srtToVtt, subLangs: subLangs, sortSubtitles: sortSubtitles,
     forProfile: forProfile, kidsOk: kidsOk, ageOf: ageOf, KIDS_MAX: KIDS_MAX,
     genres: genres, regions: regions, discoverGenre: discoverGenre, resolveTmdb: resolveTmdb,
+    networks: networks, brandLogo: brandLogo, covers: covers, IMG: IMG, credits: credits, person: person,
     loadDubLists: loadDubLists, dubListed: dubListed, dubCheck: dubCheck,
     onDubLists: function (f) { dubListeners.push(f); },
     subtitleText: subtitleText,
