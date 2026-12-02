@@ -591,13 +591,16 @@
     }
     if (!S.allowed()) return blocked(sc);
     settings(sc);
-    sc.appendChild(el('h1', '', 'Who’s watching?'));
-    var wrap = el('div');
+    sc.appendChild(el('h1', 'who', 'Who’s watching?'));
+    var wrap = el('div', 'who');
     var colors = ['#7c6cff', '#e5484d', '#34d399', '#f5c518', '#60a5fa', '#fb923c', '#ec4899', '#14b8a6'];
     S.profiles().forEach(function (p, i) {
       var t = el('div', 'profile f');
       var av = el('div', 'avatar', p.kids ? '☺' : (p.name || '?').charAt(0).toUpperCase());
-      av.style.background = p.color ? '#' + (p.color >>> 0).toString(16).slice(2) : colors[i % colors.length];
+      var col = p.color ? '#' + (p.color >>> 0).toString(16).slice(2) : colors[i % colors.length];
+      // Flat colour, a little lighter at the bottom.
+      av.style.backgroundImage = 'linear-gradient(180deg, rgba(0,0,0,.1), rgba(255,255,255,.18))';
+      av.style.backgroundColor = col;
       t.appendChild(av);
       t.appendChild(el('div', '', p.name + (p.id === S.activeProfile().id ? ' ✓' : '')));
       if (p.pin) t.appendChild(el('div', 'muted small', 'Passcode'));

@@ -147,11 +147,6 @@ input.f.focus { border-color: var(--gold); transform: none; box-shadow: none; }
 .ep.focus { transform: none; box-shadow: 0 0 0 3px var(--gold); }
 
 /* Profiles */
-.profile { display: inline-block; width: 11vw; margin: 0 2vw 1.6vw 0; text-align: center; font-size: 1.3vw; }
-.avatar { width: 9.5vw; height: 9.5vw; border-radius: 2.6vw; margin: 0 auto .8vw; display: flex;
-  align-items: center; justify-content: center; font-size: 4vw; font-weight: 800; color: #fff; }
-.profile.focus { transform: scale(1.08); box-shadow: none; }
-.profile.focus .avatar { box-shadow: 0 0 0 5px var(--gold); }
 
 /* Player */
 #player { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; z-index: 20; }
@@ -349,3 +344,14 @@ input.f.focus { border-color: var(--gold); transform: none; box-shadow: none; }
   background: var(--surface-hi) center / cover no-repeat; margin-right: 2vw; }
 .person-head .pinfo { display: inline-block; vertical-align: middle; max-width: 60vw; }
 .person-head h1 { margin-bottom: .4vw; }
+
+/* Who's watching: flat squares, gray names that turn white (as the app) */
+.who { text-align: center; }
+h1.who { font-weight: 500; font-size: 3.4vw; margin: 3vh 0 3vw; }
+.profile { display: inline-block; vertical-align: top; width: 11.5vw; margin: 0 1.2vw 1.6vw; text-align: center;
+  font-size: 1.35vw; color: #808080; }
+.avatar { width: 10vw; height: 10vw; border-radius: .5vw; margin: 0 auto .9vw; display: flex;
+  align-items: center; justify-content: center; font-size: 4.4vw; font-weight: 800; color: #fff;
+  border: .25vw solid transparent; }
+.profile.focus { transform: none; box-shadow: none; color: #fff; }
+.profile.focus .avatar { border-color: #fff; box-shadow: none; }
