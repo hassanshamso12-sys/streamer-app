@@ -1091,6 +1091,46 @@
     });
   }
 
+  // ---------- Streaming network (Netflix, Apple TV+, …) ----------
+  var NET_BRANDS = { netflix: 'Netflix', 'apple tv': 'Apple TV+', disney: 'Disney+',
+    hbo: 'HBO', max: 'Max', 'prime video': 'Prime Video', amazon: 'Prime Video',
+    hulu: 'Hulu', paramount: 'Paramount+', peacock: 'Peacock', crunchyroll: 'Crunchyroll',
+    starz: 'Starz', showtime: 'Showtime', shahid: 'Shahid', osn: 'OSN', amc: 'AMC' };
+  function matchBrand(name, logoPath) {
+    var n = (name || '').toLowerCase();
+    for (var k in NET_BRANDS) if (n.indexOf(k) >= 0) {
+      return { label: NET_BRANDS[k], logo: logoPath ? IMG + 'w92' + logoPath : null };
+    }
+    return null;
+  }
+  // m: a title (id + type). Returns {label, logo} or null. Cached on the TV.
+  function streamingNetwork(m) {
+    var key = 'net:' + m.id + ':' + m.type, saved = store(key);
+    if (saved !== null && saved !== undefined) return Promise.resolve(saved || null);
+    var series = m.type === 'series';
+    return tmdbIdOf(m).then(function (id) {
+      if (!id) return null;
+      if (series) {
+        return getJson('https://api.themoviedb.org/3/tv/' + id + '?api_key=' + TMDB).then(function (j) {
+          var out = null;
+          (j.networks || []).forEach(function (n) { out = out || matchBrand(n.name, n.logo_path); });
+          return out;
+        });
+      }
+      return getJson('https://api.themoviedb.org/3/movie/' + id + '/watch/providers?api_key=' + TMDB).then(function (j) {
+        var r = j.results || {}, out = null;
+        ['US', 'GB', 'CA', 'AU'].forEach(function (c) {
+          if (out || !r[c]) return;
+          (r[c].flatrate || []).forEach(function (p) { out = out || matchBrand(p.provider_name, null); });
+        });
+        return out;
+      });
+    }).then(function (out) {
+      store(key, out || false);
+      return out;
+    }).catch(function () { return null; });
+  }
+
   // ---------- Cast (as the app) ----------
   function tmdbIdOf(m) {
     if (/^tmdb:/.test(m.id)) return Promise.resolve(parseInt(m.id.split(':')[1], 10));
@@ -1160,7 +1200,7 @@
     srtToVtt: srtToVtt, subLangs: subLangs, sortSubtitles: sortSubtitles,
     forProfile: forProfile, kidsOk: kidsOk, ageOf: ageOf, KIDS_MAX: KIDS_MAX,
     genres: genres, regions: regions, discoverGenre: discoverGenre, resolveTmdb: resolveTmdb,
-    networks: networks, brandLogo: brandLogo, covers: covers, IMG: IMG, credits: credits, person: person,
+    networks: networks, brandLogo: brandLogo, streamingNetwork: streamingNetwork, covers: covers, IMG: IMG, credits: credits, person: person,
     loadDubLists: loadDubLists, dubListed: dubListed, dubCheck: dubCheck,
     onDubLists: function (f) { dubListeners.push(f); },
     subtitleText: subtitleText,

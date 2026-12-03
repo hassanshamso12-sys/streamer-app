@@ -355,3 +355,8 @@ h1.who { font-weight: 500; font-size: 3.4vw; margin: 3vh 0 3vw; }
   border: .25vw solid transparent; }
 .profile.focus { transform: none; box-shadow: none; color: #fff; }
 .profile.focus .avatar { border-color: #fff; box-shadow: none; }
+
+/* Streaming network badge (Netflix, Apple TV+, …) */
+.nettag { display: inline-flex; align-items: center; background: rgba(255,255,255,.92); color: #111;
+  border-radius: .5vw; padding: .25vw .6vw; font-weight: 800; font-size: 1vw; margin-left: .6vw; }
+.nettag img { height: 1.4vw; display: block; }

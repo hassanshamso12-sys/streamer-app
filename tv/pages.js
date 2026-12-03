@@ -870,6 +870,13 @@
       if (mm.runtime) line.appendChild(el('span', '', mm.runtime));
       head.appendChild(line);
       (mm.genres || []).slice(0, 4).forEach(function (g) { head.appendChild(el('span', 'tag', g)); });
+      S.streamingNetwork(mm).then(function (net) {
+        if (!net || !document.body.contains(head)) return;
+        var b = el('span', 'nettag');
+        if (net.logo) { var img = el('img'); img.src = net.logo; img.alt = net.label; b.appendChild(img); }
+        else b.textContent = net.label;
+        line.appendChild(b);
+      });
       if (mm.description) head.appendChild(el('p', 'desc', mm.description));
     }
     drawHead(m);
